@@ -9,9 +9,8 @@ import {
 
 const router = express.Router();
 
-// router for total sales revenue by month, year, and day, and by week
 router.get(
-  "/api/admin/orders/sales-revenue",
+  "/api/admin/orders/sales-revenue/:days",
   currentUserMiddleware,
   requireAuthMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
@@ -23,22 +22,21 @@ router.get(
         );
       }
 
-      const startDate = req.query.startDate?.toString();
-      const endDate = req.query.endDate?.toString();
+      const { days } = req.params;
 
-      // Check if the startDate and endDate are valid
-      if (!startDate || !endDate) {
+      if (!days || parseInt(days, 10) < 0 || isNaN(parseInt(days, 10))) {
         throw new BadRequestError("Please provide a valid date range");
       }
 
-      // Aggregate pipeline for total sales revenue by the specified time period
+      // Calculate the start date based on the specified number of days
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - parseInt(days, 10));
+
+      // Aggregate pipeline for total sales revenue by specified time period
       const result = await Order.aggregate([
         {
           $match: {
-            createdAt: {
-              $gte: new Date(startDate!),
-              $lte: new Date(endDate!),
-            },
+            createdAt: { $gte: startDate },
             status: OrderStatus.Delivered, // Filter by completed orders
           },
         },
@@ -56,12 +54,9 @@ router.get(
         },
       ]);
 
-      if (result.length > 0) {
-        const totalRevenue = result[0].totalRevenue;
-        res.status(200).json({ totalRevenue });
-      } else {
-        res.status(200).json({ totalRevenue: 0 });
-      }
+      const totalRevenue = result.length > 0 ? result[0].totalRevenue : 0;
+
+      res.status(200).json({ totalRevenue });
     } catch (error) {
       next(error);
     }
